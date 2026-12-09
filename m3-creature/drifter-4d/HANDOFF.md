@@ -85,3 +85,10 @@ environment、interaction、ecosystem（三組種子各五分鐘）、render-pat
 ### 2026-11-12 小生物行為與空間放大
 
 見 README 最新章節。重點：`SPACE=1.5`（sketch.js 與 three-renderer.js 的鏡頭各一處）、小生物 27 隻、`prey_step` 已改且 wasm 已重編（改 Rust 後需 `node rust-core/build.cjs`）。bridge 傳「alive」到槽 14 以對齊 JS 的鄰居判斷。測試全過；瀏覽器畫面、FPS、群聚手感待使用者目視確認，參數集中在 `FLOCK`／`STROKE`／`BODY`。
+
+### 2026-11-12 螺旋搜尋、等斜旋轉鎖定、吃東西成長（AI 協作紀錄）
+
+- 螺旋搜尋：不追（獵物超過 `SEARCH.sense`、飽足或冷卻）時，目標點沿對數螺旋 r=a·e^(bθ) 前進，身體追著它；長到 `maxRadius` 就換新中心與新平面。身後留漸淡發光軌跡（`CREATURE_LOOK.spiral*`）。
+- 等斜旋轉鎖定：追捕與開合籠時，骨架／內核／環面結做 (x1,x2)、(x3,x4) 同角度旋轉，節點沿 Hopf 纖維流動並拖出彗尾（`lock*`、`streak*`）。只改繪圖層，碰撞仍用原 section，Rust 未動。
+- 成長：每捕一隻 `GROW.meal`，慢慢消化 `GROW.decay`；體型 ×1～1.55，碰撞半徑跟著變。狀態列顯示體型倍率。
+- 新增 `tests/search-lock.cjs`；全部既有測試通過。瀏覽器目視、FPS 未驗證；成長五分鐘內就接近上限，若太快請調 `GROW`。`SEARCH.sense` 若過小（實測 120×SPACE）會讓捕捉次數大減，現用 200×SPACE。

@@ -293,6 +293,12 @@ for(let i=0;i<21;i++){
 for(const item of foodItems)item.position=item.position.map(v=>v*SPACE);
 const LIFE={bounds:[290*SPACE,200*SPACE,210*SPACE],danger:180*SPACE,respawnDelay:12,legMin:SWIM.legMin,legSpan:SWIM.legSpan};
 // 群聚：半徑內的同伴會互相靠攏與對齊；被追時不靠攏，改為加強互斥而散開。
+// 螺旋搜尋：最近的獵物太遠時不直接追，改沿對數螺旋 r=a·e^(bθ) 由近向外掃描。
+// sense＝開始追捕的距離；lose＝追捕中放棄的距離（比 sense 大，避免在邊界來回切換）；
+// lag＝游到離「目標點」多近才讓目標點繼續沿螺旋前進（身體跟不上時目標點不會跑掉）。
+const SEARCH={sense:200*SPACE,lose:260*SPACE,a:30,b:.2,maxRadius:140*SPACE,lag:70,speed:44,retry:.4};
+// 成長：每吃一隻增加 meal，之後慢慢消化（decay）；體型 = 1 + max·growth，平順追上目標（rate）。
+const GROW={meal:.14,decay:.0025,max:.55,rate:1.4};
 const FLOCK={radius:150,comfort:45,cohesion:.5,align:.7,separation:1.8,fleeSeparation:3.2};
 // 游動節奏：划一下、滑行、再划一下。floor 是滑行時的速度倍率，burst 是划動峰值。
 const STROKE={rate:4.2,floor:.4,burst:1.6};
@@ -326,7 +332,7 @@ function settleMotion(state,key,target,dt,rate=4){
 }
 function hunterPose(h){
   const a=PARAMS.exploreAmount;
-  return {scale:1+(h.motion.scale-1)*a,tilt:h.motion.tilt*a,turn:h.motion.turn*a};
+  return {scale:(1+(h.motion.scale-1)*a)*(h.bodyScale||1),tilt:h.motion.tilt*a,turn:h.motion.turn*a};
 }
 // 前半部骨架向四瓣漏斗舒展；後半部保留推進用的軀幹。
 function cagePoint(point,cage){
@@ -405,7 +411,7 @@ class Ecosystem {
       birth:FX.birthDuration,radius:HITBOX*item.size*Math.max(...foodMeshes[item.kind].points.slice(0,foodMeshes[item.kind].bodyCount).map(p=>Math.hypot(...p))),
       mass:(item.size/12)**3}));
     this.hunter={position:[0,0,0],velocity:[0,0,0],energy:1,hunger:.8,
-      mode:'wander',target:null,commit:0,cooldown:0,radius:32,mass:12,
+      mode:'wander',target:null,commit:0,cooldown:0,radius:32,mass:12,searching:false,search:null,growth:0,bodyScale:1,
       jiggle:0,jiggleNormal:[1,0,0],
       pulseTime:0,pulsePhase:0,pulseRate:1/2.4,hyperOffset:0,
       motion:{scale:1,tilt:0,turn:0,drive:.65,axis:[1,0,0]},
@@ -513,7 +519,7 @@ class Ecosystem {
     if(!internal&&h.somersaultTimer<=0)h.somersaultTimer=2.4;
     h.somersaultCooldown=10+this.random()*6;
     p.alive=false;p.mode='captured';p.respawn=LIFE.respawnDelay;
-    this.captures++;h.hunger=Math.max(0,h.hunger-.6);h.energy=clamp01(h.energy+.2);
+    this.captures++;h.growth=Math.min(1,h.growth+GROW.meal);h.hunger=Math.max(0,h.hunger-.6);h.energy=clamp01(h.energy+.2);
     h.cooldown=3;h.target=null;h.mode='wander';
   }
   fragmentSurface(normal){
@@ -648,6 +654,24 @@ class Ecosystem {
       }
     }
   }
+  // 螺旋搜尋：在一個隨機平面上放一個沿 r=a·e^(bθ) 前進的目標點，身體追著它走。
+  // 目標點只在身體夠近時才前進（lag），所以身體轉彎或被擠開時不會被甩下。
+  // 螺旋長到 maxRadius 就換一個新中心與新平面，等於「這一區找過了，換個地方」。
+  searchDirection(h,dt){
+    let s=h.search;
+    if(!s||s.r>SEARCH.maxRadius){
+      const u=this.randomDirection(),v=safeDirection(cross(u,this.randomDirection()));
+      s=h.search={center:h.position.map((x,k)=>Math.max(-.55,Math.min(.55,x/LIFE.bounds[k]))*LIFE.bounds[k]),
+        u,v,theta:0,r:SEARCH.a,spin:this.random()<.5?-1:1};
+    }
+    const at=()=>s.center.map((c,k)=>Math.max(-.92,Math.min(.92,(c+s.r*(Math.cos(s.theta)*s.u[k]+s.spin*Math.sin(s.theta)*s.v[k]))/LIFE.bounds[k]))*LIFE.bounds[k]);
+    let carrot=at();
+    const gap=Math.hypot(...sub(carrot,h.position)),follow=clamp01((SEARCH.lag-gap)/SEARCH.lag*1.5);
+    s.theta+=SEARCH.speed*dt*follow/(s.r*Math.sqrt(1+SEARCH.b*SEARCH.b));
+    s.r=SEARCH.a*Math.exp(SEARCH.b*s.theta);
+    carrot=at();
+    return sub(carrot,h.position);
+  }
   update(dt,visible=true,heading=0,meshes=null){
     if(!(dt>0))return;
     if(meshes){this.hunterMeshes=meshes;this.hunterExtent=Math.max(0,...meshes.flatMap(m=>m.points.map(p=>Math.hypot(...p.slice(0,3)))));}
@@ -716,6 +740,8 @@ class Ecosystem {
       this.move(p,direction,base*rhythm[0]*(1+1.4*p.startle),dt,4+10*p.startle);
     }
     this.animatePrey(dt);
+    h.growth=Math.max(0,h.growth-GROW.decay*dt);
+    h.bodyScale+=(1+GROW.max*h.growth-h.bodyScale)*(1-Math.exp(-GROW.rate*dt));h.radius=32*h.bodyScale;
     h.hunger=clamp01(h.hunger+dt*.022);h.cooldown=Math.max(0,h.cooldown-dt);h.commit-=dt;
     if(h.jiggle>0)h.jiggle=Math.max(0,h.jiggle-dt*3.5);
     // 水母脈衝推進與四維特技伸展計時
@@ -734,14 +760,21 @@ class Ecosystem {
     const pulseSpeedMult=pulseAt(h.pulsePhase).speed;
     const resting=h.energy<.2||(h.mode==='rest'&&h.energy<.72);
     if(!visible||resting||h.cooldown>0||h.hunger<.35){
-      h.mode=!visible?'hidden':resting?'rest':'wander';h.target=null;
+      h.mode=!visible?'hidden':resting?'rest':'wander';h.target=null;h.searching=h.mode==='wander';if(!h.searching)h.search=null;
     }else{
-      if(h.target===null||!this.prey[h.target]?.alive||h.commit<=0){
+      if(h.commit<=0||(h.target!==null&&!this.prey[h.target]?.alive)){
         const candidates=this.prey.filter(p=>p.alive);
         candidates.sort((a,b)=>Math.hypot(...sub(a.position,h.position))-Math.hypot(...sub(b.position,h.position)));
         h.target=candidates[0]?.id??null;h.commit=5+this.random()*3;
       }
+      // 目標太遠就不追，改螺旋搜尋；已在追時用較大的 lose 距離，避免在邊界來回切換。
+      if(h.target!==null){
+        const gap=Math.hypot(...sub(this.prey[h.target].position,h.position));
+        if(gap>(h.mode==='hunt'?SEARCH.lose:SEARCH.sense)){h.target=null;h.commit=SEARCH.retry;}
+      }
       h.mode=h.target===null?'wander':'hunt';
+      h.searching=h.mode==='wander';
+      if(!h.searching)h.search=null;
     }
     h.energy=clamp01(h.energy+dt*(h.mode==='hunt'?-.045:.085));
     const target=this.prey[h.target];
@@ -749,7 +782,7 @@ class Ecosystem {
     if(h.mode==='hunt'){
       const lead=Math.min(.65,Math.hypot(...sub(target.position,h.position))/150);
       direction=target.position.map((v,k)=>v+target.velocity[k]*lead-h.position[k]);
-    }
+    }else if(h.searching)direction=this.searchDirection(h,dt);
     const baseSpeed=h.cage.phase==='closing'?12:h.cage.phase==='recover'?10:h.mode==='hunt'?68+24*h.energy:h.mode==='rest'?6:18;
     this.move(h,direction,baseSpeed*pulseSpeedMult,dt,2.0);
     // 同一個身體由真實速度帶動，不再疊加 Explorer 的另一套表演。
@@ -1037,6 +1070,21 @@ Object.assign(CREATURE_LOOK,{circleAlpha:55,circlePoints:64,circleArcs:8,probeRe
   wakeSamples:14,wakeInterval:.07,wakeAlpha:60,flashDecay:1.6,
   torusScale:1.25,fibres:4,fibrePoints:48,fibreArcs:3,fibreAlpha:45,fibreDrift:.12,knotPoints:120,knotArcs:8,knotAlpha:150,waveAlpha:130,waveGrowth:.55,waveDuration:1.8,waveMax:3,beadAlpha:240,beads:false,beadLength:7,beadSpeed:[.55,-.4,.33,-.62]});
 let sensorVertices=null,glowFaces=null,coreFill=.2,faceFlash=0,lastCaptures=0,wake=[],wakeTimer=0,waves=[];
+// 12. 等斜旋轉（鎖定獵物時）：在 (x1,x2) 與 (x3,x4) 兩個平面同時轉相同角度。
+//     這種旋轉讓 3-球面上每個點都沿著自己的 Hopf 纖維（一個大圓）流動，圓與圓彼此鉤環；
+//     Clifford 環面上的纖維整族對它不變，所以環面不動、骨架像水流一樣「翻出來」。
+//     lockPhase 只增不減（像 hyperOffset），鎖定結束時只是停下，不會倒轉。
+// 13. 螺旋軌跡：搜尋時身體沿對數螺旋游，留下漸淡的發光軌跡。
+Object.assign(CREATURE_LOOK,{lockSpeed:1.5,lockRate:2.4,streakCount:7,streakStep:.07,streakAlpha:150,
+  spiralSamples:380,spiralInterval:.05,spiralLife:17,spiralAlpha:230,spiralWeight:2.2,spiralSpread:22});
+let lockAmount=0,lockPhase=0,spiralTrail=[],spiralTimer=0,spiralBreak=true,spiralId=0;
+const isoclinic=(q,phi)=>rotatePlane(rotatePlane(q,0,1,phi),2,3,phi);
+// 用等斜旋轉後的 4D 座標重算投影點；只改畫面，碰撞仍用原本的 section。
+function lockedMesh(mesh,phi){
+  if(!phi||!mesh.source4D)return mesh;
+  const src=mesh.source4D.map(q=>isoclinic(q,phi));
+  return {...mesh,source4D:src,points:src.map(projectPoint)};
+}
 // 6. 六邊形大圓：24 個頂點恰好分成 4 組正六邊形，每組 6 點共圓（外接 3-球面上的大圓，
 //    類似 Hopf 纖維分解）。圓用 4D 畫出，和骨架做同一個 4D 旋轉再投影，所以一定穿過節點。
 // 7. 探針：沿感測頂點自己的 4D 徑向射線延伸（等於推出更大的同心 24 胞體）；正對目標的那根伸得最長。
@@ -1058,7 +1106,7 @@ function pickHexagonCircles(){
   return circles;
 }
 // 圓與探針的 4D 點，旋轉並投影成 3D（結構和 project4DTo3D 相同），再交給共用變形。
-function generateTraitMesh(time){
+function generateTraitMesh(time,phi=0){
   hexCircles??=pickHexagonCircles();sensorVertices??=pickSensorVertices();
   const radius=PARAMS.halfSize*Math.SQRT2,vs=generate4DBody().vertices,d=PARAMS.projectionDistance;
   const four=[];
@@ -1072,7 +1120,12 @@ function generateTraitMesh(time){
   sensorVertices.forEach(vi=>{
     for(let step=0;step<=probeSteps;step++)four.push(vs[vi].map(x=>x*PARAMS.halfSize*(1+CREATURE_LOOK.probeHuntReach*step/probeSteps)));
   });
-  const rotated=four.map(q=>rotate4D(q,time));
+  const rotated=four.map(q=>isoclinic(rotate4D(q,time),phi));
+  // 流線：每個骨架頂點沿 Hopf 纖維往回退幾步，形成「正在流動」的短彗尾（只在鎖定時才畫）。
+  if(lockAmount>.02)for(const v of vs){
+    const base=rotate4D(v.map(x=>x*PARAMS.halfSize),time);
+    for(let k=0;k<CREATURE_LOOK.streakCount;k++)rotated.push(isoclinic(base,phi-k*CREATURE_LOOK.streakStep));
+  }
   return {points:rotated.map(q=>{const k=d/(d-q[3]);return q.slice(0,3).map(v=>v*k);}),source4D:rotated,edges:[],faces:[]};
 }
 // 8. Clifford 環面上的 Hopf 纖維：在 3-球面 x1²+x2²+x3²+x4²=R² 上，取 |z1|=|z2|=R/√2（z1=x1+i·x2，z2=x3+i·x4）
@@ -1097,7 +1150,7 @@ function drawArcs(points,arcs,alpha,weight){
 }
 function renderTorus(time,breathing,hunting){
   const R=PARAMS.halfSize*Math.SQRT2*CREATURE_LOOK.torusScale,a=R/Math.SQRT2,rotation=-time*.45+2.1;
-  const place=q=>{const r=rotate4D(q,rotation);return {p:projectPoint(r).map(v=>v*breathing.scale),depth:(r[3]/R+1)/2};};
+  const place=q=>{const r=isoclinic(rotate4D(q,rotation),lockPhase);return {p:projectPoint(r).map(v=>v*breathing.scale),depth:(r[3]/R+1)/2};};
   const boost=hunting?1.35:1;
   for(let k=0;k<CREATURE_LOOK.fibres;k++){
     const psi=k/CREATURE_LOOK.fibres*Math.PI*2+time*CREATURE_LOOK.fibreDrift;
@@ -1176,6 +1229,17 @@ function renderTraits(body,traits,h,time,breathing){
       beginShape(LINES);vertex(...at(step/steps));vertex(...at((step+1)/steps));endShape();
     }
   });
+  // 鎖定時的 Hopf 流線：每個頂點身後一段彗尾，同批次只用一次 beginShape。
+  if(lockAmount>.02){
+    const per=CREATURE_LOOK.streakCount,first=base+sensorVertices.length*(steps+1);
+    strokeWeight(1.2);
+    for(let k=0;k<per-1;k++){
+      stroke(255,255,255,CREATURE_LOOK.streakAlpha*lockAmount*(1-k/(per-1))**1.5);
+      beginShape(LINES);
+      for(let v=0;v<24;v++){vertex(...traits.points[first+v*per+k]);vertex(...traits.points[first+v*per+k+1]);}
+      endShape();
+    }
+  }
   blendMode(BLEND);
 }
 // ── 截面模式：四維特徵與超平面 w=s 求交（不是把投影版硬搬過來）──
@@ -1279,6 +1343,49 @@ function renderWake(){
   }
   blendMode(BLEND);
 }
+// 螺旋軌跡：越新越亮、越舊越淡，搜尋結束後也會自己淡掉。亮度分四級批次畫，減少繪圖呼叫。
+// 多條軌跡：中心線 + 三條繞著它的副線。副線位置 = 中心線 + 半徑 r × (cosφ·n1 + sinφ·n2)，
+// n1、n2 是垂直於行進方向的兩個單位向量；φ = f·樣本編號 + 初相位，r 隨樣本變老而展開並帶 sin 起伏。
+//   雙螺旋：φ=0.32i 與 φ=0.32i+π（兩條反相）；反向螺旋：φ=−0.21i+1，半徑較小。
+const SPIRAL_STRANDS=[{f:0,ph:0,a:0,w:1},{f:.32,ph:0,a:1,w:.55},{f:.32,ph:Math.PI,a:1,w:.55},{f:-.21,ph:1,a:.7,w:.4}];
+function spiralStrandPoints(strand){
+  const T=spiralTrail,n=T.length,L=CREATURE_LOOK,out=new Array(n);
+  for(let i=0;i<n;i++){
+    const p=T[i].p;
+    if(!strand.a){out[i]=p;continue;}
+    const a=T[Math.max(0,i-1)].p,b=T[Math.min(n-1,i+1)].p;
+    let t=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];const tl=Math.hypot(...t)||1;t=t.map(v=>v/tl);
+    const ref=Math.abs(t[1])<.9?[0,1,0]:[1,0,0];
+    let n1=[t[1]*ref[2]-t[2]*ref[1],t[2]*ref[0]-t[0]*ref[2],t[0]*ref[1]-t[1]*ref[0]];
+    const nl=Math.hypot(...n1)||1;n1=n1.map(v=>v/nl);
+    const n2=[t[1]*n1[2]-t[2]*n1[1],t[2]*n1[0]-t[0]*n1[2],t[0]*n1[1]-t[1]*n1[0]];
+    const age=T[i].age/L.spiralLife;
+    const r=strand.a*L.spiralSpread*(.25+.75*Math.sqrt(age))*(1+.35*Math.sin(T[i].id*.11+strand.ph));
+    const phi=strand.f*T[i].id+strand.ph;
+    out[i]=[0,1,2].map(k=>p[k]+r*(Math.cos(phi)*n1[k]+Math.sin(phi)*n2[k]));
+  }
+  return out;
+}
+function renderSpiralTrail(){
+  if(spiralTrail.length<2)return;
+  const L=CREATURE_LOOK,levels=14;
+  blendMode(ADD);noFill();strokeWeight(L.spiralWeight);
+  for(const strand of SPIRAL_STRANDS){
+    const pts=spiralStrandPoints(strand);
+    for(let level=0;level<levels;level++){
+      stroke(255,255,255,L.spiralAlpha*strand.w*(level+.5)/levels);
+      beginShape(LINES);
+      for(let i=1;i<spiralTrail.length;i++){
+        if(spiralTrail[i].brk)continue; // 搜尋中斷後重新開始：不連接中間的空白
+        const fresh=Math.max(0,1-spiralTrail[i].age/L.spiralLife);
+        if(Math.min(levels-1,Math.floor(fresh**1.5*levels))!==level)continue;
+        vertex(...pts[i-1]);vertex(...pts[i]);
+      }
+      endShape();
+    }
+  }
+  blendMode(BLEND);
+}
 function pickGlowFaces(){
   const {vertices,edges}=generate4DBody(),linked=(a,b)=>edges.some(([i,j])=>(i===a&&j===b)||(i===b&&j===a));
   const triangles=[];
@@ -1307,11 +1414,11 @@ function pickSensorVertices(){
   }
   return chosen;
 }
-function generateCoreMesh(time,level){
+function generateCoreMesh(time,level,phi=0){
   const points=[],edges=[];
   for(let axis=0;axis<4;axis++)for(const sign of [-1,1]){const p=[0,0,0,0];p[axis]=sign;points.push(p);}
   for(let i=0;i<8;i++)for(let j=i+1;j<8;j++)if(i>>1!==j>>1)edges.push([i,j]); // 只連非對徑頂點，共 24 條
-  const rotated=points.map(p=>rotate4D(p.map(x=>x*PARAMS.halfSize*level),-time*1.7+1.3));
+  const rotated=points.map(p=>isoclinic(rotate4D(p.map(x=>x*PARAMS.halfSize*level),-time*1.7+1.3),-phi));
   const d=PARAMS.projectionDistance;
   return {points:rotated.map(p=>{const k=d/(d-p[3]);return p.slice(0,3).map(v=>v*k);}),
     source4D:rotated,edges,faces:[],level,mode:'projection'};
@@ -1360,6 +1467,17 @@ function updateSimulation(dt){
   waves.forEach(w=>w.age+=dt);waves=waves.filter(w=>w.age<CREATURE_LOOK.waveDuration);
   lastCaptures=ecosystem.captures;faceFlash=Math.max(0,faceFlash-dt*CREATURE_LOOK.flashDecay);
   if(dt>0){
+    const locking=h.mode==='hunt'||h.cage.phase==='opening'||h.cage.phase==='closing';
+    lockAmount+=((locking?1:0)-lockAmount)*(1-Math.exp(-CREATURE_LOOK.lockRate*dt));
+    lockPhase+=dt*lockAmount*CREATURE_LOOK.lockSpeed;
+    spiralTrail.forEach(sample=>sample.age+=dt);
+    while(spiralTrail.length&&spiralTrail[0].age>CREATURE_LOOK.spiralLife)spiralTrail.shift();
+    spiralTimer+=dt;
+    if(spiralTimer>=CREATURE_LOOK.spiralInterval){
+      spiralTimer=0;
+      if(h.mode==='hunt'){spiralTrail.push({p:h.position.slice(),age:0,brk:spiralBreak,id:spiralId++});spiralBreak=false;if(spiralTrail.length>CREATURE_LOOK.spiralSamples)spiralTrail.shift();}
+      else spiralBreak=true;
+    }
     wakeTimer+=dt;
     if(wakeTimer>=CREATURE_LOOK.wakeInterval){
       wakeTimer=0;wake.push(h.position.slice());
@@ -1385,7 +1503,7 @@ function renderSimulation(frame){
   tankEnvironment.render();
   renderFood(clockTime);
   const travelSize=Math.min(width,height);
-  push();scale(travelSize/560);renderWake();pop();
+  push();scale(travelSize/560);renderWake();renderSpiralTrail();pop();
   push();
   const jiggleOffset=h.jiggle>0?Math.sin(clockTime*48)*h.jiggle*3.2:0;
   const hPos=h.position.map((v,k)=>
@@ -1396,7 +1514,8 @@ function renderSimulation(frame){
   let drawn;
   if(viewMode==='projection'){
     const coreLevel=CREATURE_LOOK.coreMin+(CREATURE_LOOK.coreMax-CREATURE_LOOK.coreMin)*coreFill;
-    const moved=hunterCollisionMeshes([section[0],generateCoreMesh(clockTime+h.hyperOffset,coreLevel),generateTraitMesh(clockTime+h.hyperOffset)],breathing,hunterPose(h),clockTime,h);
+    const moved=hunterCollisionMeshes([lockedMesh(section[0],lockPhase),generateCoreMesh(clockTime+h.hyperOffset,coreLevel,lockPhase),
+      generateTraitMesh(clockTime+h.hyperOffset,lockPhase)],breathing,hunterPose(h),clockTime,h);
     drawn=styleCreature(moved.slice(0,2),h,clockTime);
     renderCreature(drawn,breathing);
     renderTraits(moved[0],moved[2],h,clockTime,breathing);
@@ -1416,7 +1535,7 @@ function renderSimulation(frame){
   const status=document.getElementById('slice-status');
   let statusText=viewMode==='projection'?'完整骨架投影 · 24 節點 / 96 邊':
     'w = '+s.toFixed(1)+' / '+(section[0].faces.length?section[0].faces.length+' 面截體':'離開觀察空間');
-  statusText+=' · '+({hunt:'追捕',rest:'休息',wander:'游走',hidden:'潛伏'}[ecosystem.hunter.mode])+
+  statusText+=' · 體型 ×'+h.bodyScale.toFixed(2)+' · '+({hunt:'追捕',rest:'休息',wander:h.searching?'螺旋搜尋':'游走',hidden:'潛伏'}[ecosystem.hunter.mode])+
     ({opening:' · 骨架開瓣',closing:' · 合籠捕食',recover:' · 消化回穩'}[h.cage.phase]||'')+
     (h.somersaultTimer>0?' · 四維翻滾舒展':'')+
     ' · 小生物 '+ecosystem.prey.filter(p=>p.alive).length+'/'+ecosystem.prey.length+' · 捕捉 '+ecosystem.captures;
@@ -1426,7 +1545,7 @@ function resetSimulation(){
   Object.assign(explorer,new Explorer(seededRandom(42)));
   Object.assign(ecosystem,new Ecosystem(foodItems,seededRandom(43)));
   Object.assign(tankEnvironment,new TankEnvironment());
-  clockTime=0;body=generate4DBody();wake=[];wakeTimer=0;faceFlash=0;lastCaptures=0;waves=[];
+  clockTime=0;body=generate4DBody();wake=[];wakeTimer=0;lockAmount=0;lockPhase=0;spiralTrail=[];spiralTimer=0;spiralBreak=true;faceFlash=0;lastCaptures=0;waves=[];
 }
 function draw(){
   const meter=globalThis.drifterBenchmark;

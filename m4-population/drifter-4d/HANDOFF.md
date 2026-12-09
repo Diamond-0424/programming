@@ -92,3 +92,156 @@ environment、interaction、ecosystem（三組種子各五分鐘）、render-pat
 - 等斜旋轉鎖定：追捕與開合籠時，骨架／內核／環面結做 (x1,x2)、(x3,x4) 同角度旋轉，節點沿 Hopf 纖維流動並拖出彗尾（`lock*`、`streak*`）。只改繪圖層，碰撞仍用原 section，Rust 未動。
 - 成長：每捕一隻 `GROW.meal`，慢慢消化 `GROW.decay`；體型 ×1～1.55，碰撞半徑跟著變。狀態列顯示體型倍率。
 - 新增 `tests/search-lock.cjs`；全部既有測試通過。瀏覽器目視、FPS 未驗證；成長五分鐘內就接近上限，若太快請調 `GROW`。`SEARCH.sense` 若過小（實測 120×SPACE）會讓捕捉次數大減，現用 200×SPACE。
+
+## 暫存交接整併（2026-12-09）
+
+以下原本寫在 `%TEMP%`，2026-12-09 逐字併入（只調整標題層級），最新的在前。內容是**當時的狀態**，開工時用 `git status`、`git log` 查證。文中 `%TEMP%` 的交接路徑已失效，原文在 `C:/Users/USER/.agents/backup-20261209-handoff/temp/`。
+
+### 交接：截游體 Three.js 版發佈到 GitHub Pages
+
+更新日期：2026-12-06
+Repo：`C:\Users\USER\OneDrive\Desktop\GitHub\programming`（遠端 https://github.com/Diamond-0424/programming，公開）
+
+#### 使用者背景
+- 科技藝術大二，零程式基礎，正在修「物件導向程式設計」。
+- 一律用繁體中文（台灣）回答，逐段解釋。
+- 課堂 AI 公約、交付規則和 AI 揭露規則都在 `AGENTS.md`，開工前先讀。
+
+#### 目標
+讓其他人透過 github.io 打開 m4 的截游體 Three.js 版（`m4-population/drifter-4d/three.html`，含聲音 `audio.js`）。
+
+#### 已完成
+- 使用者同意後，把 `m4-population/drifter-4d/` 和根目錄的 `.nojekyll` 提交到 `main` 並推送，提交是 `72fab33`。
+- 使用者在 Settings → Pages 開啟了 Pages（來源設成 main / root）。
+- 2026-12-06 檢查：API 回報 `has_pages: true`。下面兩個網址都回 HTTP 200：
+  - https://diamond-0424.github.io/programming/m4-population/drifter-4d/three.html
+  - …/m4-population/drifter-4d/rust-core/drifter_core.wasm
+- 一開始使用者回報 404，原因是當時 Pages 還沒開啟。開啟後就正常了。
+
+#### 尚未完成／待確認
+1. **還沒在瀏覽器實際看過線上版**：HTTP 200 只代表檔案拿得到，請使用者打開網址確認。要檢查畫面有沒有載入、能不能旋轉和縮放、截面模式、聲音、截圖；有錯誤就看 F12 Console。
+2. **「回到 p5 原版」連結會 404**：`three.html` 裡的連結指向 `index.html`，但 m4 和 m3 的 drifter-4d 資料夾都沒有這個檔案（本機原本就有這個問題）。已經問使用者要不要拿掉或改掉，還沒得到回覆。
+3. **AI 揭露**：提醒使用者在 `m4-population/README.md` 補一筆：Claude Code／2026-12-05／協助發佈到 GitHub Pages。
+4. **git 狀態**：目前在 `main` 分支（原本在 `experiment/tank-environment`）。工作區有一些沒提交的變更，都是刻意沒動的，提交或刪除前要先問使用者：
+   - 修改：`m3-creature/drifter-4d/HANDOFF.md`、`sketch.js`
+   - 刪除：`m2-species/m2-簡報.pdf`
+   - 未追蹤：`m3-creature/114590016/`、`m3-creature/drifter-4d/presentation/`、`tests/search-lock.cjs`、`m3-creature/m3-簡報.pdf`
+5. 這台電腦沒有裝 GitHub 的命令列工具 `gh`。GitHub 網頁上的設定只能請使用者自己操作；公開資訊可以用 `curl` 呼叫 api.github.com 查。
+
+#### 相關檔案
+- 專案交接：`m4-population/drifter-4d/HANDOFF.md`（效能實驗的後續步驟）
+- 專案說明：`m4-population/drifter-4d/README.md`
+- 本機預覽：在 `m4-population/drifter-4d` 執行 `node serve.cjs`，再開 http://127.0.0.1:8080/three.html
+
+#### 建議呼叫的 Skills
+- `collaboration-learning`：依全域 CLAUDE.md，延續專案工作時要載入。
+- `run`：需要實際啟動並在瀏覽器檢查頁面時使用。
+- `claude-in-chrome` 或 `anthropic-skills:built-in-browser`：需要代替使用者打開線上網址、看 Console 時使用（要先徵得使用者同意）。
+- `diagnosing-bugs`：線上版載入失敗或出錯時使用。
+
+---
+
+### 交接：drifter-4d 配音「去電玩感」（2026-12-03）
+
+接續前一份交接 `C:\Users\USER\AppData\Local\Temp\drifter-4d-audio-handoff.md`（2026-12-02 配音首次實作）。專案位置、分支、架構重點、尚未追蹤的 git 狀態都以那份為準，這裡不重複。
+
+回應語言：繁體中文（台灣）。使用者是零程式基礎的科技藝術大二生，解釋要逐段、白話。反思與設計理由要由使用者自己寫（`AGENTS.md` 課堂公約）。
+
+#### 這次做了什麼
+使用者回饋：「感覺現在聲音有點太像電子遊戲了」。
+- 修改了 `audio.js` 的合成方式：拿掉方波和鋸齒波，加上總低通與殘響，並重新設計每個事件的聲音。事件偵測（`detect`/`snapshot`）和觸發時機沒有改。
+- `sketch.js` 的 `AUDIO` 新增 `tint`、`reverb`、`reverbSeconds`；`absorbGap` 從 1/30 改成 `.05`
+- `tests/audio.cjs` 的假 AudioContext 補上 `createConvolver`
+- 逐項修改內容與 AI 揭露：`README.md` 最後一節「2026-12-03 配音去電玩感」
+- 修改前的備份：`C:\Users\USER\AppData\Local\Temp\claude\591f5c67867d34e9\b33bc72c-2116-4816-ac7c-fc425e8e0191\scratchpad\audio.before.js`（scratchpad 可能被清掉）
+
+#### 狀態
+- 全部 `tests/*.cjs` 都通過
+- **未驗證實際聽感**，使用者還沒戴耳機聽過新版本。不要宣稱已經聽過或驗證過。
+- 沒有 commit 或 push
+
+#### 下一步
+1. 等使用者聽新版的回饋。如果是針對某個事件，就只改 `audio.js` 的 `play()` 裡對應的 `case`；如果是整體太悶、太乾或太濕，先調 `AUDIO.tint`／`reverb`／`reverbSeconds`；音量平衡調 `AUDIO.levels`
+2. 每次修改後執行 `node tests/audio.cjs`，並在 README 補上 AI 揭露
+3. 不要替使用者寫聽感評語或設計理由（`notes.md` 的「我的設計理由」「聽完的感受」）
+4. 前一份交接裡還沒解決的事項依然有效：缺少 `index.html` 的連結問題、要提交前先詢問使用者
+
+#### 建議載入的 Skills
+- `collaboration-learning`：延續專案工作時，依全域 CLAUDE.md 規定先載入
+- `run`：需要啟動 `three.html` 確認畫面或主控台錯誤時
+- `diagnosing-bugs`：使用者回報沒聲音、爆音或卡頓時
+- `grilling`：如果要重新討論整體聲音的方向時（例如要偏有機的生物聲，還是偏科學儀器聲）
+
+---
+
+### 交接：截游體觀測站配音（Web Audio）
+
+日期：2026-12-02　回應語言：繁體中文（台灣），使用者是零程式基礎的科技藝術大二生，解釋要逐段、白話。
+
+#### 位置與狀態
+
+- 專案：`C:\Users\USER\OneDrive\Desktop\GitHub\programming\m4-population\drifter-4d`
+- 分支：`experiment/tank-environment`。**沒有 commit、沒有 push**（使用者要求不自動提交）。`m4-population/drifter-4d/` 整個資料夾還沒被 git 追蹤（是從 m3 複製過來的）。工作樹裡還有其他人留下的未提交修改（m2/m3），不要動。
+- m4 的 `drifter-4d` 只有 `three.html`，沒有 `index.html`（p5 原版）；頁面上「回到 p5 原版」的連結會失效。使用者沒有回答這是否刻意，可以再確認。
+- M4 截止：2026-12-03 15:30。使用者說配音「先不管」是否算進 M4 交付。
+
+#### 已完成（細節見檔案，不在此重複）
+
+- 設計共識（16 題問答的結論）、選型研究與來源、聽覺驗收清單：`notes.md` 最上方「2026-12-02 觀測站配音」章節
+- 實作說明、驗證範圍、AI 揭露：`README.md` 最後一節
+- 程式：`audio.js`（新）、`sketch.js`（`AUDIO` 參數約第 1060 行；`updateSimulation` 結尾掛點；`resetSimulation` 呼叫 reset）、`three.html`（聲音勾選框 `#sound`、音量滑桿 `#volume`、載入 `audio.js`）
+- 測試：`tests/audio.cjs`（假的 AudioContext）。16 個 `tests/*.cjs` 全部通過（2026-12-02）
+
+#### 尚未完成／下一步
+
+1. **使用者實際聽**：執行 `node serve.cjs` → 開 `http://127.0.0.1:8080/three.html` → 勾選「聲音」→ 照 `notes.md` 的清單逐項確認。目前沒有任何聽感、音量平衡或 CPU 負擔的驗證，不要宣稱已經聽過或驗證過。
+2. 依使用者的回饋調整：音量比例改 `sketch.js` 的 `AUDIO.levels`；音色改 `audio.js` 的 `play()` 各個 case；持續音層改 `updateLayers()`。改完後重跑 `node tests/audio.cjs` 和其他相關測試。
+3. 使用者自己要寫 `notes.md` 裡的「我的設計理由」與「聽完的感受」。課堂公約規定：反思、設計理由只能由作者自己寫，AI 只能幫忙調整結構和文句。
+4. 若要提交，先問使用者，並一併處理 m4 資料夾還沒被 git 追蹤的問題。
+
+#### 架構重點（修改前先知道）
+
+- `audio.js` 的 `detect(prev,cur)` 是純函式，只比較兩幀的快照產生事件；`play(e)` 負責合成；`observe()` 把兩者串起來。只讀生態狀態，有聲音和沒聲音時生態結果一致（測試有檢查）。
+- `AUDIO`、`TANK`、`LIFE`、`PARAMS` 是 classic script 的全域 `const`，`audio.js` 直接引用。`three.html` 使用打包檔 `three-bundle.js`，所以這次刻意沒有改 `three-main.js`（改了就要重新打包）。
+- 效能量測模式（`?bench`）無法開啟聲音；暫停時只保留底噪；切到其他分頁時 `ctx.suspend()`。
+
+#### 建議使用的 Skills
+
+- `collaboration-learning`：開工時依使用者的全域 CLAUDE.md 規定載入（memory MCP 搜尋 `collaboration-profile` 時目前沒有結果）
+- `diagnosing-bugs`：使用者回報聲音不對、爆音或卡頓時使用
+- `run`：需要啟動頁面確認時使用（之前的交接紀錄顯示瀏覽器自動化工具可能不可用，要如實說明）
+- `grilling`：如果要重新討論聲音設計方向時使用
+
+---
+
+### Handoff：m4-population / drifter-4d：減少食物數量
+
+日期：2026-12-02　分支：`experiment/tank-environment`（尚未 commit）
+
+#### 使用者與規則
+- 科技藝術系大二學生，沒有程式基礎。一律用繁體中文（台灣）回答，解釋要逐段講。
+- 課堂 AI 公約寫在 repo 根目錄的 `AGENTS.md`：反思和設計理由要由使用者自己寫，每次 AI 協作都要記進當站 `README.md` 的 AI 揭露欄。
+- 專案背景請先讀 `m4-population/drifter-4d/HANDOFF.md`、`README.md` 和 `notes.md`。這份交接沒有重複寫那些檔案的內容。
+
+#### 這次對話完成的事
+- 使用者要求「稍微減少旁邊食物的數量」。
+- `m4-population/drifter-4d/sketch.js`（約第 288–289 行）：小型食物的迴圈從 `i<21` 改成 `i<12`，旁邊加了註解。食物總數從 27 隻變成 18 隻（6 隻大的不變，小的 12 隻），6 種形狀都還在。
+- `m4-population/drifter-4d/tests/population.cjs`：測試規定的總數從 27 改成 18。
+- `tests/` 裡的所有 `*.cjs` 都跑過並通過，包括 `rust-parity.cjs`（約需 2 分鐘以上）和 `ecosystem.cjs`。
+- Rust 核心（`rust-core/`）的食物數量是跟著 JS 傳進去的，所以這次不用改。
+
+#### 待辦
+1. 等使用者在瀏覽器確認新的數量是否合適（GPU 畫面測試驗證不到）。如果要再調整，改 `sketch.js` 的迴圈上限，並同步改 `population.cjs` 的總數（6 + N）。
+2. 提醒使用者把這次修改寫進 m4 `README.md` 的 AI 揭露欄（Claude Code／2026-12-02／減少食物數量）。內容要由使用者自己決定，不要代寫反思。
+3. 使用者還沒有要求 commit，不要主動 commit。
+
+#### 測試指令
+```bash
+cd m4-population/drifter-4d/tests && for f in *.cjs; do echo "== $f"; node "$f" | tail -3; done
+```
+（全部跑完會超過 2 分鐘，記得設長一點的 timeout，或放到背景執行。）
+
+#### Suggested skills
+- `collaboration-learning`：延續專案前，依全域 CLAUDE.md 載入（`C:/Users/USER/.agents/skills/collaboration-learning/SKILL.md`）。
+- `run`：需要開啟頁面截圖、確認畫面時使用（`serve.cjs` 開在 127.0.0.1:8080，頁面是 `three.html`）。
+- `tdd`：如果接著要改生態行為的參數，先調整測試再改程式。
